@@ -1,0 +1,5 @@
+__pycache__/
+.ipynb_checkpoints/
+*.exe
+*.class
+reservation.txt
