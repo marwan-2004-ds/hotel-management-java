@@ -1,5 +1,4 @@
-
-// FullGUI.java - يحتوي على جميع التابات Add / Update / Delete
+// FullHotelGUI.java - يحتوي على جميع التابات Add / Update / Delete
 // + Reservation Tab مع حفظ إلى reservation.txt
 
 // جميع الكلاسات في نفس الملف لتسهيل التشغيل
@@ -8,6 +7,7 @@ import javax.swing.table.DefaultTableModel;
 import java.awt.*;
 import java.awt.event.*;
 import java.util.*;
+import java.util.function.Function;
 import java.io.*;
 
 // ===== Models =====
@@ -105,7 +105,7 @@ public class FullHotelGUI extends JFrame {
 
     private JPanel customerTab() {
         JPanel panel = new JPanel(new BorderLayout());
-        JPanel form = new JPanel(new GridLayout(3, 4));
+        JPanel form = new JPanel(new GridLayout(0, 4));
         JTextField name = new JTextField(), email = new JTextField(), phone = new JTextField();
         JTextField checkIn = new JTextField(), checkOut = new JTextField();
         JButton add = new JButton("Add"), update = new JButton("Update"), delete = new JButton("Delete");
@@ -162,8 +162,119 @@ public class FullHotelGUI extends JFrame {
         return panel;
     }
 
-    // باقي التابات مشابه بنفس المنطق...
-    // سيتم حفظها في الملف المضغوط أدناه
+    private JPanel employeeTab() {
+        employeeModel = new DefaultTableModel(new Object[]{"Name", "Email", "Phone", "Position", "Department"}, 0);
+        return crudTab(employeeModel, employees,
+            v -> new Employee(required(v[0], "Name"), v[1], v[2], v[3], v[4]),
+            e -> new Object[]{e.getName(), e.getEmail(), e.getPhone(), e.getPosition(), e.getDepartment()});
+    }
+
+    private JPanel roomTab() {
+        roomModel = new DefaultTableModel(new Object[]{"Number", "Type", "Price"}, 0);
+        return crudTab(roomModel, rooms,
+            v -> new Room(wholeNumber(v[0], "Number"), required(v[1], "Type"), price(v[2])),
+            r -> new Object[]{r.getNumber(), r.getType(), r.getPrice()});
+    }
+
+    private JPanel serviceTab() {
+        serviceModel = new DefaultTableModel(new Object[]{"ID", "Name", "Description", "Price"}, 0);
+        return crudTab(serviceModel, services,
+            v -> new Service(wholeNumber(v[0], "ID"), required(v[1], "Name"), v[2], price(v[3])),
+            x -> new Object[]{x.getId(), x.getName(), x.getDescription(), x.getPrice()});
+    }
+
+    // Builds a tab with a form, a table and Add / Update / Delete buttons
+    private <T> JPanel crudTab(DefaultTableModel model, ArrayList<T> items,
+                               Function<String[], T> create, Function<T, Object[]> toRow) {
+        JPanel panel = new JPanel(new BorderLayout());
+        JPanel form = new JPanel(new GridLayout(0, 4));
+        JTextField[] fields = new JTextField[model.getColumnCount()];
+        for (int i = 0; i < fields.length; i++) {
+            fields[i] = new JTextField();
+            form.add(new JLabel(model.getColumnName(i)));
+            form.add(fields[i]);
+        }
+        JButton add = new JButton("Add"), update = new JButton("Update"), delete = new JButton("Delete");
+        JPanel buttons = new JPanel();
+        buttons.add(add); buttons.add(update); buttons.add(delete);
+
+        JPanel top = new JPanel(new BorderLayout());
+        top.add(form, BorderLayout.CENTER); top.add(buttons, BorderLayout.SOUTH);
+        JTable table = new JTable(model);
+        table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        panel.add(top, BorderLayout.NORTH); panel.add(new JScrollPane(table), BorderLayout.CENTER);
+
+        add.addActionListener(e -> {
+            try {
+                T item = create.apply(read(fields));
+                items.add(item);
+                model.addRow(toRow.apply(item));
+            } catch (IllegalArgumentException ex) {
+                showError(ex.getMessage());
+            }
+        });
+
+        update.addActionListener(e -> {
+            int i = table.getSelectedRow();
+            if (i < 0) return;
+            try {
+                T item = create.apply(read(fields));
+                items.set(i, item);
+                Object[] row = toRow.apply(item);
+                for (int c = 0; c < row.length; c++) model.setValueAt(row[c], i, c);
+            } catch (IllegalArgumentException ex) {
+                showError(ex.getMessage());
+            }
+        });
+
+        delete.addActionListener(e -> {
+            int i = table.getSelectedRow();
+            if (i >= 0) {
+                items.remove(i);
+                model.removeRow(i);
+            }
+        });
+
+        table.getSelectionModel().addListSelectionListener(e -> {
+            int i = table.getSelectedRow();
+            if (i >= 0) {
+                for (int c = 0; c < fields.length; c++) fields[c].setText(String.valueOf(model.getValueAt(i, c)));
+            }
+        });
+
+        return panel;
+    }
+
+    private static String[] read(JTextField[] fields) {
+        return Arrays.stream(fields).map(f -> f.getText().trim()).toArray(String[]::new);
+    }
+
+    private static String required(String value, String label) {
+        if (value.trim().isEmpty()) throw new IllegalArgumentException(label + " is required.");
+        return value.trim();
+    }
+
+    private static int wholeNumber(String value, String label) {
+        try {
+            return Integer.parseInt(value.trim());
+        } catch (NumberFormatException ex) {
+            throw new IllegalArgumentException(label + " must be a whole number.");
+        }
+    }
+
+    private static double price(String value) {
+        try {
+            double p = Double.parseDouble(value.trim());
+            if (p >= 0 && !Double.isInfinite(p)) return p;
+        } catch (NumberFormatException ex) {
+            // handled below
+        }
+        throw new IllegalArgumentException("Price must be a positive number.");
+    }
+
+    private void showError(String message) {
+        JOptionPane.showMessageDialog(this, message, "Invalid input", JOptionPane.ERROR_MESSAGE);
+    }
 
     private JPanel reservationTab() {
         JPanel panel = new JPanel(new BorderLayout());
@@ -183,24 +294,32 @@ public class FullHotelGUI extends JFrame {
         panel.add(form, BorderLayout.NORTH); panel.add(new JScrollPane(table), BorderLayout.CENTER);
 
         add.addActionListener(e -> {
-            Customer c = new Customer(name.getText(), "", "", in.getText(), out.getText());
-            Room r = new Room(Integer.parseInt(room.getText()), "", 0);
-            Reservation res = new Reservation(c, r, in.getText(), out.getText());
-            reservations.add(res);
-            reservationModel.addRow(new Object[]{c.getName(), r.getNumber(), res.getCheckInDate(), res.getCheckOutDate()});
+            try {
+                Customer c = new Customer(required(name.getText(), "Customer"), "", "", in.getText(), out.getText());
+                Room r = new Room(wholeNumber(room.getText(), "Room"), "", 0);
+                Reservation res = new Reservation(c, r, in.getText(), out.getText());
+                reservations.add(res);
+                reservationModel.addRow(new Object[]{c.getName(), r.getNumber(), res.getCheckInDate(), res.getCheckOutDate()});
+            } catch (IllegalArgumentException ex) {
+                showError(ex.getMessage());
+            }
         });
 
         update.addActionListener(e -> {
             int i = table.getSelectedRow();
             if (i >= 0) {
-                Customer c = new Customer(name.getText(), "", "", in.getText(), out.getText());
-                Room r = new Room(Integer.parseInt(room.getText()), "", 0);
-                Reservation res = new Reservation(c, r, in.getText(), out.getText());
-                reservations.set(i, res);
-                reservationModel.setValueAt(c.getName(), i, 0);
-                reservationModel.setValueAt(r.getNumber(), i, 1);
-                reservationModel.setValueAt(res.getCheckInDate(), i, 2);
-                reservationModel.setValueAt(res.getCheckOutDate(), i, 3);
+                try {
+                    Customer c = new Customer(required(name.getText(), "Customer"), "", "", in.getText(), out.getText());
+                    Room r = new Room(wholeNumber(room.getText(), "Room"), "", 0);
+                    Reservation res = new Reservation(c, r, in.getText(), out.getText());
+                    reservations.set(i, res);
+                    reservationModel.setValueAt(c.getName(), i, 0);
+                    reservationModel.setValueAt(r.getNumber(), i, 1);
+                    reservationModel.setValueAt(res.getCheckInDate(), i, 2);
+                    reservationModel.setValueAt(res.getCheckOutDate(), i, 3);
+                } catch (IllegalArgumentException ex) {
+                    showError(ex.getMessage());
+                }
             }
         });
 
